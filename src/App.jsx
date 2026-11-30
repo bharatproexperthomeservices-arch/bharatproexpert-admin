@@ -26,29 +26,23 @@ const navGroups = [
   ]},
 ]
 
-function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, secret, email, onForgot, onSendReset, onVerifyReset, onChangePassword }) {
+function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, secret }) {
   const [password, setPassword] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
   return <main className="auth-shell">
     <section className="auth-card">
       <div className="brand-mark"><ShieldCheck size={22}/></div>
       <p className="eyebrow">BHARATPROEXPERT</p>
-      <h1>{step === 'login' ? 'Welcome back' : step === 'forgot' ? 'Reset your password' : step === 'recovery-otp' ? 'Verify email OTP' : step === 'new-password' ? 'Create a new password' : step === 'enroll' ? 'Set up two-factor security' : 'Verify your identity'}</h1>
-      <p className="muted">{step === 'login' ? 'Sign in to your operations workspace.' : step === 'forgot' ? 'Enter your registered admin email. We will send a password reset code.' : step === 'recovery-otp' ? 'Enter the 6-digit code sent to your email.' : step === 'new-password' ? 'Choose a strong new password for your admin account.' : step === 'enroll' ? 'Scan this QR code with Google Authenticator, Microsoft Authenticator or another TOTP app.' : 'Enter the 6-digit code from your authenticator app.'}</p>
+      <h1>{step === 'login' ? 'Welcome back' : step === 'enroll' ? 'Set up two-factor security' : 'Verify your identity'}</h1>
+      <p className="muted">{step === 'login' ? 'Sign in to your operations workspace.' : step === 'enroll' ? 'Scan this QR code with Google Authenticator or another authenticator app.' : 'Enter the 6-digit code from your authenticator app.'}</p>
       {!supabaseReady && <div className="notice danger">Supabase configuration is missing. Add the project URL and public anon/publishable key in Vercel Environment Variables.</div>}
       {error && <div className="notice danger">{error}</div>}
-      {step === 'login' && <form onSubmit={(event) => { event.preventDefault(); onLogin(email, password) }}>
-        <label>Email address</label>
-        <input type="email" autoComplete="username" placeholder="admin@company.com" value={email} onChange={e => onCode({email:e.target.value})} required />
+      {step === 'login' && <form onSubmit={(event) => { event.preventDefault(); onLogin(password) }}>
+        <label>Admin Login ID</label>
+        <input type="email" value="bharatproexperthomeservices@gmail.com" readOnly />
         <label>Password</label>
         <input type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} required />
         <button className="primary full" disabled={busy || !supabaseReady}>{busy ? 'Signing in…' : 'Continue securely'}</button>
       </form>}
-      {step === 'login' && <button type="button" className="text-button" onClick={onForgot} style={{marginTop:12}}>Forgot Password?</button>}
-      {step === 'forgot' && <form onSubmit={e=>{e.preventDefault();onSendReset()}}><label>Email address</label><input type="email" autoComplete="email" placeholder="admin@company.com" value={email} onChange={e=>onCode({email:e.target.value})} required/><button className="primary full" disabled={busy || !supabaseReady}>{busy ? 'Sending code…' : 'Send reset OTP'}</button><button type="button" className="text-button" onClick={()=>onCode({step:'login'})}>Back to login</button></form>}
-      {step === 'recovery-otp' && <div style={{display:'grid',gap:12}}><label>Email OTP</label><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={code} onChange={e=>onCode({code:e.target.value.replace(/\D/g,'').slice(0,6)})}/><button className="primary full" disabled={busy || code.length!==6} onClick={onVerifyReset}>{busy ? 'Verifying…' : 'Verify OTP'}</button><button type="button" className="text-button" onClick={()=>onCode({step:'forgot'})}>Back</button></div>}
-      {step === 'new-password' && <form onSubmit={e=>{e.preventDefault();onChangePassword(newPassword,confirmPassword)}}><label>New password</label><input type="password" autoComplete="new-password" minLength={8} placeholder="At least 8 characters" value={newPassword} onChange={e=>setNewPassword(e.target.value)} required/><label>Confirm new password</label><input type="password" autoComplete="new-password" minLength={8} placeholder="Re-enter new password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required/><button className="primary full" disabled={busy}>{busy ? 'Changing password…' : 'Change Password'}</button></form>}
       {step === 'enroll' && <div style={{display:'grid',gap:12,justifyItems:'center'}}>
         {qrCode && <img alt="Authenticator setup QR code" src={qrCode} style={{width:190,height:190,background:'#fff',padding:8,borderRadius:10}}/>}
         <div className="notice info" style={{width:'100%',overflowWrap:'anywhere'}}>Manual setup key: <strong>{secret}</strong></div>
@@ -90,7 +84,6 @@ export default function App() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
-  const [recoveryVerified, setRecoveryVerified] = useState(false)
 
   async function prepareSession(nextSession) {
     if (!nextSession?.user) { setSession(null); setAuthStep('login'); return }
@@ -159,11 +152,11 @@ export default function App() {
     return () => { mounted = false; listener.subscription.unsubscribe() }
   }, [])
 
-  async function login(loginEmail, password) {
+  async function login(password) {
     if (!supabase) return
-    setBusy(true); setError(''); setEmail(loginEmail)
+    setBusy(true); setError('')
     try {
-      const { data, error: authError } = await supabase.auth.signInWithPassword({ email: loginEmail, password })
+      const { data, error: authError } = await supabase.auth.signInWithPassword({ email: 'bharatproexperthomeservices@gmail.com', password })
       if (authError) throw authError
       await prepareSession(data.session)
     } catch (err) {
@@ -171,46 +164,6 @@ export default function App() {
     } finally {
       setBusy(false)
     }
-  }
-
-  async function sendResetOtp() {
-    if (!supabase || !email) return
-    setBusy(true); setError('')
-    try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email)
-      if (resetError) throw resetError
-      setAuthStep('recovery-otp'); setCode('')
-    } catch (err) {
-      const message = err.message || 'Could not send password reset email.'
-      setError(message.toLowerCase().includes('rate limit') ? 'Supabase email sending limit reached. Configure custom SMTP in Supabase Auth settings before requesting another reset code.' : message)
-    }
-    finally { setBusy(false) }
-  }
-
-  async function verifyResetOtp() {
-    if (!supabase || code.length !== 6) return
-    setBusy(true); setError('')
-    try {
-      const { error: verifyError } = await supabase.auth.verifyOtp({ email, token: code, type: 'recovery' })
-      if (verifyError) throw verifyError
-      setRecoveryVerified(true); setAuthStep('new-password'); setCode('')
-    } catch (err) { setError(err.message || 'The email code could not be verified.') }
-    finally { setBusy(false) }
-  }
-
-  async function changePassword(newPassword, confirmPassword) {
-    if (!supabase) return
-    if (newPassword.length < 8) { setError('Password must be at least 8 characters.'); return }
-    if (newPassword !== confirmPassword) { setError('Passwords do not match.'); return }
-    if (!recoveryVerified) { setError('Please verify the email OTP first.'); return }
-    setBusy(true); setError('')
-    try {
-      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword })
-      if (updateError) throw updateError
-      await supabase.auth.signOut()
-      setRecoveryVerified(false); setAuthStep('login'); setCode(''); setError('Password changed successfully. Please sign in with your new password.')
-    } catch (err) { setError(err.message || 'Could not change password.') }
-    finally { setBusy(false) }
   }
 
   async function verifyCode() {
@@ -254,12 +207,10 @@ export default function App() {
   if (!user || !allowed || authStep !== 'complete') {
     return <Login
       onLogin={login} busy={busy} error={error} step={authStep === 'complete' ? 'login' : authStep}
-      onVerify={verifyCode} onForgot={() => {setError('');setAuthStep('forgot')}} onSendReset={sendResetOtp} onVerifyReset={verifyResetOtp} onChangePassword={changePassword} onCode={(value) => {
-        if (value.email !== undefined) setEmail(value.email)
+      onVerify={verifyCode} onCode={(value) => {
         if (value.code !== undefined) setCode(value.code)
-        if (value.step) {setError('');setAuthStep(value.step)}
       }}
-      code={code} qrCode={qrCode} secret={secret} email={email}
+      code={code} qrCode={qrCode} secret={secret}
     />
   }
 
