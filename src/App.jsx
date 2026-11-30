@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Activity, ArrowDownRight, ArrowUpRight, Bell, CalendarDays, CheckCircle2,
+  Activity, ArrowDownRight, ArrowUpRight, Bell, CalendarDays, CheckCircle2, FileText,
   ChevronDown, ClipboardList, CreditCard, Headset, LayoutDashboard, LogOut,
   Menu, Package, Search, Settings, ShieldCheck, ShoppingBag, Sparkles,
   Users, UserRound, Wallet, Wrench, X
@@ -220,7 +220,7 @@ export default function App() {
     <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
       <div className="brand"><div className="brand-mark small"><Wrench size={19}/></div><div><strong>BharatPro<span>Expert</span></strong><small>ADMIN WORKSPACE</small></div><button className="icon-button mobile-close" onClick={() => setMobileOpen(false)}><X/></button></div>
       <div className="workspace"><div className="workspace-avatar">B</div><div><strong>Operations</strong><small>Control center</small></div><ChevronDown size={15}/></div>
-      <nav>{navGroups.map(group => <div className="nav-group" key={group.title}><p>{group.title}</p>{group.items.map(item => <button key={item.label} className={`nav-link ${active === item.label ? 'selected' : ''}`} onClick={() => { setActive(item.label); setMobileOpen(false); setNotice(item.label === 'Dashboard' ? '' : 'This section is ready for its database integration. Live records will appear after the Supabase schema and access policies are connected.') }}><item.icon size={18}/><span>{item.label}</span>{item.label === 'Bookings & Orders' && <i className="nav-dot"/>}</button>)}</div>)}</nav>
+      <nav>{navGroups.map(group => <div className="nav-group" key={group.title}><p>{group.title}</p>{group.items.map(item => <button key={item.label} className={`nav-link ${active === item.label ? 'selected' : ''}`} onClick={() => { setActive(item.label); setMobileOpen(false); setNotice(item.label === 'Dashboard' ? '' : 'This section is ready for its database integration. Live records will appear after the Supabase schema and access policies are connected.') }}><item.icon size={18}/><span>{item.label}</span>{item.label === 'Bookings & Orders' && <i className="nav-dot"/>}</button>)}</div>)}<a className="nav-link" href="/cms/index.html" target="_blank" rel="noreferrer" title="Open the TinaCMS editorial workspace"><FileText size={18}/><span>Content Studio</span></a></nav>
       <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Headset size={17}/></div><strong>Need a hand?</strong><p>Contact your workspace administrator.</p></div><div className="profile"><div className="profile-avatar">{user.email?.[0]?.toUpperCase() || 'A'}</div><div className="profile-info"><strong>{user.email}</strong><small>Administrator</small></div><button className="icon-button" title="Sign out" onClick={logout}><LogOut size={17}/></button></div></div>
     </aside>
     <main className="main">
