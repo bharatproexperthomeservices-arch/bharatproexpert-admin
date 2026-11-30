@@ -4,17 +4,20 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "tinacms dev -c \"vite\"",
+    "build": "tinacms build && vite build",
+    "build:local": "tinacms build --local --skip-cloud-checks && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "tinacms": "^3.15.0"
   },
   "devDependencies": {
+    "@tinacms/cli": "^4.0.4",
     "@vitejs/plugin-react": "^4.3.4",
     "vite": "^6.0.5"
   }
