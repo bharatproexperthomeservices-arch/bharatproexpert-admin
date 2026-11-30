@@ -35,7 +35,7 @@ function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, sec
       <div className="brand-mark"><ShieldCheck size={22}/></div>
       <p className="eyebrow">BHARATPROEXPERT</p>
       <h1>{step === 'login' ? 'Welcome back' : step === 'forgot' ? 'Reset your password' : step === 'recovery-otp' ? 'Verify email OTP' : step === 'new-password' ? 'Create a new password' : step === 'enroll' ? 'Set up two-factor security' : 'Verify your identity'}</h1>
-      <p className="muted">{step === 'login' ? 'Sign in to your operations workspace.' : step === 'forgot' ? 'Enter your registered admin email. We will send a password reset code.' : step === 'recovery-otp' ? 'Enter the 6-digit code sent to your email.' : step === 'new-password' ? 'Choose a strong new password for your admin account.' : step === 'enroll' ? 'Scan this QR code with Google Authenticator, Microsoft Authenticator or another TOTP app.' : 'Enter the 6-digit code from your authenticator app.'}</p>
+      <p className="muted">{step === 'login' ? 'Sign in to your operations workspace.' : step === 'forgot' ? 'Enter your registered admin email. We will send a password reset code.' : step === 'recovery-otp' ? 'Enter the 8-digit code sent to your email.' : step === 'new-password' ? 'Choose a strong new password for your admin account.' : step === 'enroll' ? 'Scan this QR code with Google Authenticator, Microsoft Authenticator or another TOTP app.' : 'Enter the 6-digit code from your authenticator app.'}</p>
       {!supabaseReady && <div className="notice danger">Supabase configuration is missing. Add the project URL and public anon/publishable key in Vercel Environment Variables.</div>}
       {error && <div className="notice danger">{error}</div>}
       {step === 'login' && <form onSubmit={(event) => { event.preventDefault(); onLogin(email, password) }}>
@@ -47,7 +47,7 @@ function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, sec
       </form>}
       {step === 'login' && <button type="button" className="text-button" onClick={onForgot} style={{marginTop:12}}>Forgot Password?</button>}
       {step === 'forgot' && <form onSubmit={e=>{e.preventDefault();onSendReset()}}><label>Email address</label><input type="email" autoComplete="email" placeholder="admin@company.com" value={email} onChange={e=>onCode({email:e.target.value})} required/><button className="primary full" disabled={busy || !supabaseReady}>{busy ? 'Sending code…' : 'Send reset OTP'}</button><button type="button" className="text-button" onClick={()=>onCode({step:'login'})}>Back to login</button></form>}
-      {step === 'recovery-otp' && <div style={{display:'grid',gap:12}}><label>Email OTP</label><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={code} onChange={e=>onCode({code:e.target.value.replace(/\\D/g,'').slice(0,6)})}/><button className="primary full" disabled={busy || code.length!==6} onClick={onVerifyReset}>{busy ? 'Verifying…' : 'Verify OTP'}</button><button type="button" className="text-button" onClick={()=>onCode({step:'forgot'})}>Back</button></div>}
+      {step === 'recovery-otp' && <div style={{display:'grid',gap:12}}><label>Email OTP</label><input inputMode="numeric" autoComplete="one-time-code" maxLength={8} placeholder="00000000" value={code} onChange={e=>onCode({code:e.target.value.replace(/\D/g,'').slice(0,8)})}/><button className="primary full" disabled={busy || code.length!==8} onClick={onVerifyReset}>{busy ? 'Verifying…' : 'Verify OTP'}</button><button type="button" className="text-button" onClick={()=>onCode({step:'forgot'})}>Back</button></div>}
       {step === 'new-password' && <form onSubmit={e=>{e.preventDefault();onChangePassword(newPassword,confirmPassword)}}><label>New password</label><input type="password" autoComplete="new-password" minLength={8} placeholder="At least 8 characters" value={newPassword} onChange={e=>setNewPassword(e.target.value)} required/><label>Confirm new password</label><input type="password" autoComplete="new-password" minLength={8} placeholder="Re-enter new password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required/><button className="primary full" disabled={busy}>{busy ? 'Changing password…' : 'Change Password'}</button></form>}
       {step === 'enroll' && <div style={{display:'grid',gap:12,justifyItems:'center'}}>
         {qrCode && <img alt="Authenticator setup QR code" src={qrCode} style={{width:190,height:190,background:'#fff',padding:8,borderRadius:10}}/>}
@@ -180,12 +180,15 @@ export default function App() {
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email)
       if (resetError) throw resetError
       setAuthStep('recovery-otp'); setCode('')
-    } catch (err) { setError(err.message || 'Could not send password reset email.') }
+    } catch (err) {
+      const message = err.message || 'Could not send password reset email.'
+      setError(message.toLowerCase().includes('rate limit') ? 'Supabase email sending limit reached. Configure custom SMTP in Supabase Auth settings before requesting another reset code.' : message)
+    }
     finally { setBusy(false) }
   }
 
   async function verifyResetOtp() {
-    if (!supabase || code.length !== 6) return
+    if (!supabase || code.length !== 8) return
     setBusy(true); setError('')
     try {
       const { error: verifyError } = await supabase.auth.verifyOtp({ email, token: code, type: 'recovery' })
