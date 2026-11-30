@@ -26,25 +26,36 @@ const navGroups = [
   ]},
 ]
 
-function Login({ onLogin, busy, error }) {
-  const [email, setEmail] = useState('')
+function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, secret, email }) {
   const [password, setPassword] = useState('')
   return <main className="auth-shell">
     <section className="auth-card">
-      <div className="brand-mark"><Wrench size={22}/></div>
+      <div className="brand-mark"><ShieldCheck size={22}/></div>
       <p className="eyebrow">BHARATPROEXPERT</p>
-      <h1>Welcome back</h1>
-      <p className="muted">Sign in to your operations workspace.</p>
+      <h1>{step === 'login' ? 'Welcome back' : step === 'enroll' ? 'Set up two-factor security' : 'Verify your identity'}</h1>
+      <p className="muted">{step === 'login' ? 'Sign in to your operations workspace.' : step === 'enroll' ? 'Scan this QR code with Google Authenticator, Microsoft Authenticator or another TOTP app.' : 'Enter the 6-digit code from your authenticator app.'}</p>
       {!supabaseReady && <div className="notice danger">Supabase configuration is missing. Add the project URL and public anon/publishable key in Vercel Environment Variables.</div>}
       {error && <div className="notice danger">{error}</div>}
-      <form onSubmit={(event) => { event.preventDefault(); onLogin(email, password) }}>
+      {step === 'login' && <form onSubmit={(event) => { event.preventDefault(); onLogin(email, password) }}>
         <label>Email address</label>
-        <input type="email" autoComplete="username" placeholder="admin@company.com" value={email} onChange={e => setEmail(e.target.value)} required />
+        <input type="email" autoComplete="username" placeholder="admin@company.com" value={email} onChange={e => onCode({email:e.target.value})} required />
         <label>Password</label>
         <input type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} required />
-        <button className="primary full" disabled={busy || !supabaseReady}>{busy ? 'Signing in…' : 'Sign in securely'}</button>
-      </form>
-      <div className="auth-foot"><ShieldCheck size={15}/> Admin access only · Protected by Supabase Auth</div>
+        <button className="primary full" disabled={busy || !supabaseReady}>{busy ? 'Signing in…' : 'Continue securely'}</button>
+      </form>}
+      {step === 'enroll' && <div style={{display:'grid',gap:12,justifyItems:'center'}}>
+        {qrCode && <img alt="Authenticator setup QR code" src={qrCode} style={{width:190,height:190,background:'#fff',padding:8,borderRadius:10}}/>}
+        <div className="notice info" style={{width:'100%',overflowWrap:'anywhere'}}>Manual setup key: <strong>{secret}</strong></div>
+        <label style={{justifySelf:'start',width:'100%'}}>6-digit authenticator code</label>
+        <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={code} onChange={e=>onCode({code:e.target.value.replace(/\D/g,'').slice(0,6)})}/>
+        <button className="primary full" disabled={busy || code.length!==6} onClick={onVerify}>{busy ? 'Verifying…' : 'Enable 2FA and continue'}</button>
+      </div>}
+      {step === 'mfa' && <div style={{display:'grid',gap:12}}>
+        <label>6-digit authenticator code</label>
+        <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={code} onChange={e=>onCode({code:e.target.value.replace(/\D/g,'').slice(0,6)})}/>
+        <button className="primary full" disabled={busy || code.length!==6} onClick={onVerify}>{busy ? 'Verifying…' : 'Verify and sign in'}</button>
+      </div>}
+      <div className="auth-foot"><ShieldCheck size={15}/> Admin access · Password + authenticator verification</div>
     </section>
   </main>
 }
@@ -62,34 +73,147 @@ export default function App() {
   const [checking, setChecking] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [authStep, setAuthStep] = useState('login')
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [factorId, setFactorId] = useState('')
+  const [challengeId, setChallengeId] = useState('')
+  const [qrCode, setQrCode] = useState('')
+  const [secret, setSecret] = useState('')
   const [active, setActive] = useState('Dashboard')
   const [mobileOpen, setMobileOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
 
-  useEffect(() => {
-    if (!supabase) { setChecking(false); return }
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
-      setChecking(false)
+  async function prepareSession(nextSession) {
+    if (!nextSession?.user) { setSession(null); setAuthStep('login'); return }
+    if (!isAdminUser(nextSession.user)) {
+      await supabase.auth.signOut()
+      setSession(null)
+      setAuthStep('login')
+      setError('This account is not approved for admin access. Ask the owner to authorize it.')
+      return
+    }
+    const { data: aalData, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+    if (aalError) throw aalError
+    if (aalData.currentLevel === 'aal2') {
+      setSession(nextSession)
+      setAuthStep('complete')
+      setCode('')
+      return
+    }
+    const { data: factorData, error: factorError } = await supabase.auth.mfa.listFactors()
+    if (factorError) throw factorError
+    const verified = factorData.totp?.find(factor => factor.status === 'verified')
+    if (verified) {
+      const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({ factorId: verified.id })
+      if (challengeError) throw challengeError
+      setFactorId(verified.id)
+      setChallengeId(challenge.id)
+      setAuthStep('mfa')
+      setCode('')
+      return
+    }
+    for (const pending of (factorData.totp || []).filter(factor => factor.status !== 'verified')) {
+      await supabase.auth.mfa.unenroll({ factorId: pending.id })
+    }
+    const { data: enrollment, error: enrollmentError } = await supabase.auth.mfa.enroll({
+      factorType: 'totp',
+      friendlyName: 'BharatProExpert Admin Authenticator',
     })
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession))
-    return () => listener.subscription.unsubscribe()
+    if (enrollmentError) throw enrollmentError
+    setFactorId(enrollment.id)
+    setQrCode('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(enrollment.totp.qr_code))
+    setSecret(enrollment.totp.secret)
+    setAuthStep('enroll')
+    setCode('')
+  }
+
+  useEffect(() => {
+    let mounted = true
+    if (!supabase) { setChecking(false); return }
+    supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
+      if (!mounted) return
+      try {
+        if (sessionError) throw sessionError
+        if (data.session) await prepareSession(data.session)
+      } catch (err) {
+        if (mounted) setError(err.message || 'Could not verify your secure session.')
+      } finally {
+        if (mounted) setChecking(false)
+      }
+    })
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT' && mounted) {
+        setSession(null)
+        setAuthStep('login')
+      }
+    })
+    return () => { mounted = false; listener.subscription.unsubscribe() }
   }, [])
 
-  const user = session?.user
-  const allowed = useMemo(() => isAdminUser(user), [user])
-  async function login(email, password) {
+  async function login(loginEmail, password) {
     if (!supabase) return
-    setBusy(true); setError('')
-    const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
-    if (authError) setError(authError.message)
-    setBusy(false)
+    setBusy(true); setError(''); setEmail(loginEmail)
+    try {
+      const { data, error: authError } = await supabase.auth.signInWithPassword({ email: loginEmail, password })
+      if (authError) throw authError
+      await prepareSession(data.session)
+    } catch (err) {
+      setError(err.message || 'Sign in failed.')
+    } finally {
+      setBusy(false)
+    }
   }
-  async function logout() { await supabase?.auth.signOut(); setSession(null) }
+
+  async function verifyCode() {
+    if (!supabase || code.length !== 6) return
+    setBusy(true); setError('')
+    try {
+      let currentChallengeId = challengeId
+      if (authStep === 'enroll') {
+        const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({ factorId })
+        if (challengeError) throw challengeError
+        currentChallengeId = challenge.id
+      }
+      const { error: verifyError } = await supabase.auth.mfa.verify({
+        factorId, challengeId: currentChallengeId, code,
+      })
+      if (verifyError) throw verifyError
+      const { data: aal, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+      if (aalError) throw aalError
+      if (aal.currentLevel !== 'aal2') throw new Error('Two-factor verification did not reach the required security level.')
+      const { data: current } = await supabase.auth.getSession()
+      setSession(current.session)
+      setAuthStep('complete')
+      setCode('')
+      setQrCode('')
+      setSecret('')
+    } catch (err) {
+      setError(err.message || 'Authenticator code was not accepted.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function logout() {
+    await supabase?.auth.signOut()
+    setSession(null); setAuthStep('login')
+  }
 
   if (checking) return <div className="loading"><div className="loader"/>Checking secure session…</div>
-  if (!user || !allowed) return <Login onLogin={login} busy={busy} error={user && !allowed ? 'This account is signed in but is not approved for admin access. Add its email to VITE_ADMIN_EMAILS or set app_metadata.role=admin in Supabase.' : error}/>
+  const user = session?.user
+  const allowed = Boolean(user && isAdminUser(user))
+  if (!user || !allowed || authStep !== 'complete') {
+    return <Login
+      onLogin={login} busy={busy} error={error} step={authStep === 'complete' ? 'login' : authStep}
+      onVerify={verifyCode} onCode={(value) => {
+        if (value.email !== undefined) setEmail(value.email)
+        if (value.code !== undefined) setCode(value.code)
+      }}
+      code={code} qrCode={qrCode} secret={secret} email={email}
+    />
+  }
 
   const title = active === 'Dashboard' ? 'Dashboard' : active
   return <div className="app-shell">
