@@ -1,0 +1,46 @@
+name: Generate TinaCMS schema lock
+
+on:
+  push:
+    branches:
+      - fix/tinacms-admin-separate-project
+    paths:
+      - 'tina/config.ts'
+      - 'package.json'
+      - '.github/workflows/tina-schema-lock.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Admin feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: fix/tinacms-admin-separate-project
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Generate TinaCMS schema lock
+        run: npx tinacms dev --noTelemetry --noWatch --no-server
+
+      - name: Commit generated schema lock
+        run: |
+          test -s tina/tina-lock.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tina/tina-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: generate TinaCMS schema lock"
+            git push origin HEAD:fix/tinacms-admin-separate-project
+          fi
