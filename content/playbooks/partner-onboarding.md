@@ -1,6 +1,6 @@
 ---
 title: Partner onboarding review
-audience: Partner Manager
+audience: Super Admin
 ---
 
 # Partner onboarding review
