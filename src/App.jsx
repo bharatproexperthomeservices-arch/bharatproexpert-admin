@@ -154,10 +154,32 @@ export default function App() {
 
   async function login(password) {
     if (!supabase) return
+    const lockKey = 'bpe_admin_login_guard_v1'
+    const now = Date.now()
+    let guard = { attempts: 0, lockedUntil: 0 }
+    try { guard = { ...guard, ...JSON.parse(localStorage.getItem(lockKey) || '{}') } } catch {}
+    if (guard.lockedUntil > now) {
+      const minutes = Math.max(1, Math.ceil((guard.lockedUntil - now) / 60000))
+      setError(`Too many failed sign-in attempts. Try again in ${minutes} minute(s).`)
+      return
+    }
     setBusy(true); setError('')
     try {
       const { data, error: authError } = await supabase.auth.signInWithPassword({ email: 'bharatproexperthomeservices@gmail.com', password })
-      if (authError) throw authError
+      if (authError) {
+        const invalidCredentials = authError.code === 'invalid_credentials' || authError.status === 400
+        if (invalidCredentials) {
+          const attempts = (Number(guard.attempts) || 0) + 1
+          const lockedUntil = attempts >= 2 ? now + 15 * 60 * 1000 : 0
+          localStorage.setItem(lockKey, JSON.stringify({ attempts, lockedUntil }))
+          if (lockedUntil) {
+            setError('Two failed password attempts. Admin sign-in is locked on this browser for 15 minutes.')
+            return
+          }
+        }
+        throw authError
+      }
+      localStorage.removeItem(lockKey)
       await prepareSession(data.session)
     } catch (err) {
       setError(err.message || 'Sign in failed.')
