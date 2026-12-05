@@ -87,7 +87,7 @@ export default function App() {
 
   async function prepareSession(nextSession) {
     if (!nextSession?.user) { setSession(null); setAuthStep('login'); return }
-    if (!isAdminUser(nextSession.user)) {
+    if (!(await isAdminUser(nextSession.user))) {
       await supabase.auth.signOut()
       setSession(null)
       setAuthStep('login')
@@ -170,10 +170,10 @@ export default function App() {
         const invalidCredentials = authError.code === 'invalid_credentials' || authError.status === 400
         if (invalidCredentials) {
           const attempts = (Number(guard.attempts) || 0) + 1
-          const lockedUntil = attempts >= 2 ? now + 15 * 60 * 1000 : 0
+          const lockedUntil = attempts >= 5 ? now + 15 * 60 * 1000 : 0
           localStorage.setItem(lockKey, JSON.stringify({ attempts, lockedUntil }))
           if (lockedUntil) {
-            setError('Two failed password attempts. Admin sign-in is locked on this browser for 15 minutes.')
+            setError('Five failed password attempts. Admin sign-in is locked on this browser for 15 minutes.')
             return
           }
         }
@@ -225,7 +225,7 @@ export default function App() {
 
   if (checking) return <div className="loading"><div className="loader"/>Checking secure session…</div>
   const user = session?.user
-  const allowed = Boolean(user && isAdminUser(user))
+  const allowed = Boolean(user && authStep === 'complete')
   if (!user || !allowed || authStep !== 'complete') {
     return <Login
       onLogin={login} busy={busy} error={error} step={authStep === 'complete' ? 'login' : authStep}

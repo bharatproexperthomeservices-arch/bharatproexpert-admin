@@ -11,12 +11,16 @@ export const supabase = supabaseReady
     })
   : null
 
-export function isAdminUser(user) {
-  if (!user) return false
-  if (user.app_metadata?.role === 'admin') return true
-  const allowed = (import.meta.env.VITE_ADMIN_EMAILS || '')
-    .split(',')
-    .map((email) => email.trim().toLowerCase())
-    .filter(Boolean)
-  return Boolean(user.email && allowed.includes(user.email.toLowerCase()))
+// The admin allowlist must live in the database, never in a Vite-exposed env var.
+// RLS permits an authenticated user to read only their own admin_users row.
+export async function isAdminUser(user) {
+  if (!user || !supabase) return false
+  const { data, error } = await supabase
+    .from('admin_users')
+    .select('user_id')
+    .eq('user_id', user.id)
+    .maybeSingle()
+
+  if (error) throw error
+  return Boolean(data?.user_id)
 }
