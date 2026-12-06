@@ -225,7 +225,7 @@ export default function App() {
     try {
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(
         'bharatproexperthomeservices@gmail.com',
-        { redirectTo: window.location.origin }
+        { redirectTo: 'https://admin.bharatproexpert.com/' }
       )
       if (resetError) throw resetError
       setResetSent(true)
