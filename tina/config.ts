@@ -71,7 +71,7 @@ export default defineConfig({
           allowedActions: { create: true, delete: false },
         },
         fields: [
-          { type: 'string', name: 'id', label: 'Existing service ID', required: true },
+          { type: 'string', name: 'serviceId', label: 'Existing service ID', required: true },
           { type: 'string', name: 'categoryId', label: 'Category ID', required: true },
           { type: 'string', name: 'name', label: 'Service name', isTitle: true, required: true },
           { type: 'string', name: 'nameHi', label: 'Service name (Hindi)' },
