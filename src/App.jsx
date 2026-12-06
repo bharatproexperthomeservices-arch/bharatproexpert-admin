@@ -26,22 +26,41 @@ const navGroups = [
   ]},
 ]
 
-function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, secret }) {
+function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, secret, mode, onRequestReset, onSetPassword, resetSent }) {
   const [password, setPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const recovery = mode === 'recovery'
+  const reset = mode === 'reset'
   return <main className="auth-shell">
     <section className="auth-card">
       <div className="brand-mark"><ShieldCheck size={22}/></div>
       <p className="eyebrow">BHARATPROEXPERT</p>
-      <h1>{step === 'login' ? 'Welcome back' : step === 'enroll' ? 'Set up two-factor security' : 'Verify your identity'}</h1>
-      <p className="muted">{step === 'login' ? 'Sign in to your operations workspace.' : step === 'enroll' ? 'Scan this QR code with Google Authenticator or another authenticator app.' : 'Enter the 6-digit code from your authenticator app.'}</p>
+      <h1>{recovery ? 'Set a new password' : reset ? 'Reset admin password' : step === 'login' ? 'Welcome back' : step === 'enroll' ? 'Set up two-factor security' : 'Verify your identity'}</h1>
+      <p className="muted">{recovery ? 'Choose a new password for your Admin account.' : reset ? 'A secure reset link will be sent to your registered Admin email.' : step === 'login' ? 'Sign in to your operations workspace.' : step === 'enroll' ? 'Scan this QR code with Google Authenticator or another authenticator app.' : 'Enter the 6-digit code from your authenticator app.'}</p>
       {!supabaseReady && <div className="notice danger">Supabase configuration is missing. Add the project URL and public anon/publishable key in Vercel Environment Variables.</div>}
       {error && <div className="notice danger">{error}</div>}
-      {step === 'login' && <form onSubmit={(event) => { event.preventDefault(); onLogin(password) }}>
+      {resetSent && <div className="notice info">If the registered Admin account exists, a password reset email has been sent. Check your inbox and spam folder.</div>}
+      {recovery && <form onSubmit={e => { e.preventDefault(); onSetPassword(newPassword, confirmPassword) }}>
+        <label>New password</label>
+        <input type="password" autoComplete="new-password" minLength={12} placeholder="At least 12 characters" value={newPassword} onChange={e=>setNewPassword(e.target.value)} required />
+        <label>Confirm new password</label>
+        <input type="password" autoComplete="new-password" minLength={12} placeholder="Re-enter new password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required />
+        <button className="primary full" disabled={busy || !supabaseReady}>{busy ? 'Updating…' : 'Save new password'}</button>
+      </form>}
+      {reset && !resetSent && <div style={{display:'grid',gap:12}}>
+        <label>Registered Admin email</label>
+        <input type="email" value="bharatproexperthomeservices@gmail.com" readOnly />
+        <button className="primary full" disabled={busy || !supabaseReady} onClick={onRequestReset}>{busy ? 'Sending link…' : 'Send password reset link'}</button>
+        <button type="button" onClick={() => onRequestReset('back')} style={{background:'transparent',border:0,color:'#b88b3b',cursor:'pointer'}}>Back to Admin Login</button>
+      </div>}
+      {step === 'login' && !reset && !recovery && <form onSubmit={(event) => { event.preventDefault(); onLogin(password) }}>
         <label>Admin Login ID</label>
         <input type="email" value="bharatproexperthomeservices@gmail.com" readOnly />
         <label>Password</label>
         <input type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} required />
         <button className="primary full" disabled={busy || !supabaseReady}>{busy ? 'Signing in…' : 'Continue securely'}</button>
+        <button type="button" onClick={() => onRequestReset('open')} style={{marginTop:12,background:'transparent',border:0,color:'#b88b3b',cursor:'pointer',fontWeight:600}}>Forgot Password?</button>
       </form>}
       {step === 'enroll' && <div style={{display:'grid',gap:12,justifyItems:'center'}}>
         {qrCode && <img alt="Authenticator setup QR code" src={qrCode} style={{width:190,height:190,background:'#fff',padding:8,borderRadius:10}}/>}
@@ -84,6 +103,9 @@ export default function App() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
+  const [authMode, setAuthMode] = useState('login')
+  const [resetSent, setResetSent] = useState(false)
+  const recoveryRef = useRef(false)
 
   async function prepareSession(nextSession) {
     if (!nextSession?.user) { setSession(null); setAuthStep('login'); return }
@@ -132,21 +154,28 @@ export default function App() {
   useEffect(() => {
     let mounted = true
     if (!supabase) { setChecking(false); return }
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (!mounted) return
+      if (event === 'PASSWORD_RECOVERY') {
+        recoveryRef.current = true
+        setAuthMode('recovery')
+        setAuthStep('login')
+        setError('')
+      }
+      if (event === 'SIGNED_OUT') {
+        setSession(null)
+        setAuthStep('login')
+      }
+    })
     supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
       if (!mounted) return
       try {
         if (sessionError) throw sessionError
-        if (data.session) await prepareSession(data.session)
+        if (data.session && !recoveryRef.current) await prepareSession(data.session)
       } catch (err) {
         if (mounted) setError(err.message || 'Could not verify your secure session.')
       } finally {
         if (mounted) setChecking(false)
-      }
-    })
-    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT' && mounted) {
-        setSession(null)
-        setAuthStep('login')
       }
     })
     return () => { mounted = false; listener.subscription.unsubscribe() }
@@ -186,6 +215,40 @@ export default function App() {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function requestPasswordReset(action) {
+    if (action === 'open') { setAuthMode('reset'); setResetSent(false); setError(''); return }
+    if (action === 'back') { setAuthMode('login'); setResetSent(false); setError(''); return }
+    if (!supabase) return
+    setBusy(true); setError(''); setResetSent(false)
+    try {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+        'bharatproexperthomeservices@gmail.com',
+        { redirectTo: window.location.origin }
+      )
+      if (resetError) throw resetError
+      setResetSent(true)
+    } catch (err) {
+      setError(err.message || 'Could not send the password reset email.')
+    } finally { setBusy(false) }
+  }
+
+  async function setNewPassword(password, confirmation) {
+    if (!supabase) return
+    if (password.length < 12) { setError('Password must be at least 12 characters.'); return }
+    if (password !== confirmation) { setError('The passwords do not match.'); return }
+    setBusy(true); setError('')
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password })
+      if (updateError) throw updateError
+      await supabase.auth.signOut({ scope: 'local' })
+      recoveryRef.current = false
+      setAuthMode('login'); setAuthStep('login'); setSession(null)
+      window.history.replaceState({}, document.title, window.location.pathname)
+    } catch (err) {
+      setError(err.message || 'Could not update the password. Reopen the latest reset link.')
+    } finally { setBusy(false) }
   }
 
   async function verifyCode() {
@@ -229,6 +292,7 @@ export default function App() {
   if (!user || !allowed || authStep !== 'complete') {
     return <Login
       onLogin={login} busy={busy} error={error} step={authStep === 'complete' ? 'login' : authStep}
+      mode={authMode} onRequestReset={requestPasswordReset} onSetPassword={setNewPassword} resetSent={resetSent}
       onVerify={verifyCode} onCode={(value) => {
         if (value.code !== undefined) setCode(value.code)
       }}
