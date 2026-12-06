@@ -40,7 +40,7 @@ function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, sec
       <p className="muted">{recovery ? 'Choose a new password for your Admin account.' : reset ? 'A secure reset link will be sent to your registered Admin email.' : step === 'login' ? 'Sign in to your operations workspace.' : step === 'enroll' ? 'Scan this QR code with Google Authenticator or another authenticator app.' : 'Enter the 6-digit code from your authenticator app.'}</p>
       {!supabaseReady && <div className="notice danger">Supabase configuration is missing. Add the project URL and public anon/publishable key in Vercel Environment Variables.</div>}
       {error && <div className="notice danger">{error}</div>}
-      {resetSent && <div className="notice info">If the registered Admin account exists, a password reset email has been sent. Check your inbox and spam folder.</div>}
+      {resetSent && <><div className="notice info">If the registered Admin account exists, a password reset email has been sent. Check your inbox and spam folder.</div><button type="button" onClick={() => onRequestReset('back')} style={{background:'transparent',border:0,color:'#b88b3b',cursor:'pointer'}}>Back to Admin Login</button></>}
       {recovery && <form onSubmit={e => { e.preventDefault(); onSetPassword(newPassword, confirmPassword) }}>
         <label>New password</label>
         <input type="password" autoComplete="new-password" minLength={12} placeholder="At least 12 characters" value={newPassword} onChange={e=>setNewPassword(e.target.value)} required />
@@ -74,7 +74,7 @@ function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, sec
         <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={code} onChange={e=>onCode({code:e.target.value.replace(/\D/g,'').slice(0,6)})}/>
         <button className="primary full" disabled={busy || code.length!==6} onClick={onVerify}>{busy ? 'Verifying…' : 'Verify and sign in'}</button>
       </div>}
-      <div className="auth-foot"><ShieldCheck size={15}/> Admin access · Password + authenticator verification</div>
+      {!recovery && !reset && <div className="auth-foot"><ShieldCheck size={15}/> Admin access · Password + authenticator verification</div>}
     </section>
   </main>
 }
