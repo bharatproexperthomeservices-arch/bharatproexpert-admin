@@ -1,0 +1,49 @@
+name: Regenerate Tina schema lock
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/tina-website-content-media
+    paths:
+      - 'tina/config.ts'
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/tina-website-content-media
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - name: Run Tina dev to regenerate schema lock
+        env:
+          TINA_TOKEN: ${{ secrets.TINA_TOKEN }}
+          NEXT_PUBLIC_TINA_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_TINA_CLIENT_ID }}
+          VERCEL_GIT_COMMIT_REF: feature/tina-website-content-media
+        run: |
+          set +e
+          timeout 60s npm run dev
+          status=$?
+          set -e
+          if [ "$status" -ne 124 ] && [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+      - name: Commit regenerated lock
+        run: |
+          if git diff --quiet -- tina/tina-lock.json; then
+            echo "Tina lock did not change"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tina/tina-lock.json
+          git commit -m "Regenerate Tina schema lock for catalog collections"
+          git push origin feature/tina-website-content-media
