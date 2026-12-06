@@ -2,6 +2,11 @@ name: Regenerate Tina schema lock
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/tina-website-content-media
+    paths:
+      - 'tina/config.ts'
 
 permissions:
   contents: write
