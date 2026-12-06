@@ -23,6 +23,29 @@ export default defineConfig({
   schema: {
     collections: [
       {
+        name: 'websiteContent',
+        label: 'Website Content',
+        path: 'content/website',
+        format: 'json',
+        ui: {
+          allowedActions: {
+            create: false,
+            delete: false,
+          },
+        },
+        fields: [
+          { type: 'string', name: 'title', label: 'Internal page name', isTitle: true, required: true },
+          { type: 'string', name: 'heroTitle', label: 'Hero heading' },
+          { type: 'string', name: 'heroSubtitle', label: 'Hero description' },
+          { type: 'string', name: 'heroImage', label: 'Hero image (upload)', ui: { component: 'image' } },
+          { type: 'string', name: 'heroImageUrl', label: 'External image URL', description: 'Optional HTTPS image URL. Use either an uploaded image or an external URL.' },
+          { type: 'string', name: 'heroImageAlt', label: 'Image alternative text' },
+          { type: 'string', name: 'heroCtaLabel', label: 'Button text' },
+          { type: 'string', name: 'heroCtaUrl', label: 'Button link' },
+          { type: 'rich-text', name: 'body', label: 'Page content', isBody: true },
+        ],
+      },
+      {
         name: 'adminHelp',
         label: 'Admin Help & Support',
         path: 'content/help',
