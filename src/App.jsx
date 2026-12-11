@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, CalendarDays, CheckCircle2, FileText,
   ChevronDown, ClipboardList, CreditCard, Headset, LayoutDashboard, LogOut,
-  Menu, Package, Search, Settings, ShieldCheck, ShoppingBag, Sparkles,
+  Menu, Package, Search, Settings, ShieldCheck, ShoppingBag, Sparkles, Database,
   Users, UserRound, Wallet, Wrench, X
 } from 'lucide-react'
 import { isAdminUser, supabase, supabaseReady } from './lib/supabase'
+import LiveData from './LiveData'
 
 const navGroups = [
   { title: 'OVERVIEW', items: [{ label: 'Dashboard', icon: LayoutDashboard }] },
@@ -14,6 +15,7 @@ const navGroups = [
     { label: 'Customers', icon: Users },
     { label: 'Service Partners', icon: UserRound },
     { label: 'Services & Categories', icon: Package },
+    { label: 'Live Data', icon: Database },
   ]},
   { title: 'GROWTH & FINANCE', items: [
     { label: 'Payments & Commission', icon: Wallet },
@@ -26,22 +28,41 @@ const navGroups = [
   ]},
 ]
 
-function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, secret }) {
+function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, secret, mode, onRequestReset, onSetPassword, resetSent }) {
   const [password, setPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const recovery = mode === 'recovery'
+  const reset = mode === 'reset'
   return <main className="auth-shell">
     <section className="auth-card">
       <div className="brand-mark"><ShieldCheck size={22}/></div>
       <p className="eyebrow">BHARATPROEXPERT</p>
-      <h1>{step === 'login' ? 'Welcome back' : step === 'enroll' ? 'Set up two-factor security' : 'Verify your identity'}</h1>
-      <p className="muted">{step === 'login' ? 'Sign in to your operations workspace.' : step === 'enroll' ? 'Scan this QR code with Google Authenticator or another authenticator app.' : 'Enter the 6-digit code from your authenticator app.'}</p>
+      <h1>{recovery ? 'Set a new password' : reset ? 'Reset admin password' : step === 'login' ? 'Welcome back' : step === 'enroll' ? 'Set up two-factor security' : 'Verify your identity'}</h1>
+      <p className="muted">{recovery ? 'Choose a new password for your Admin account.' : reset ? 'A secure reset link will be sent to your registered Admin email.' : step === 'login' ? 'Sign in to your operations workspace.' : step === 'enroll' ? 'Scan this QR code with Google Authenticator or another authenticator app.' : 'Enter the 6-digit code from your authenticator app.'}</p>
       {!supabaseReady && <div className="notice danger">Supabase configuration is missing. Add the project URL and public anon/publishable key in Vercel Environment Variables.</div>}
       {error && <div className="notice danger">{error}</div>}
-      {step === 'login' && <form onSubmit={(event) => { event.preventDefault(); onLogin(password) }}>
+      {resetSent && <><div className="notice info">If the registered Admin account exists, a password reset email has been sent. Check your inbox and spam folder.</div><button type="button" onClick={() => onRequestReset('back')} style={{background:'transparent',border:0,color:'#b88b3b',cursor:'pointer'}}>Back to Admin Login</button></>}
+      {recovery && <form onSubmit={e => { e.preventDefault(); onSetPassword(newPassword, confirmPassword) }}>
+        <label>New password</label>
+        <input type="password" autoComplete="new-password" minLength={12} placeholder="At least 12 characters" value={newPassword} onChange={e=>setNewPassword(e.target.value)} required />
+        <label>Confirm new password</label>
+        <input type="password" autoComplete="new-password" minLength={12} placeholder="Re-enter new password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required />
+        <button className="primary full" disabled={busy || !supabaseReady}>{busy ? 'Updating…' : 'Save new password'}</button>
+      </form>}
+      {reset && !resetSent && <div style={{display:'grid',gap:12}}>
+        <label>Registered Admin email</label>
+        <input type="email" value="bharatproexperthomeservices@gmail.com" readOnly />
+        <button className="primary full" disabled={busy || !supabaseReady} onClick={onRequestReset}>{busy ? 'Sending link…' : 'Send password reset link'}</button>
+        <button type="button" onClick={() => onRequestReset('back')} style={{background:'transparent',border:0,color:'#b88b3b',cursor:'pointer'}}>Back to Admin Login</button>
+      </div>}
+      {step === 'login' && !reset && !recovery && <form onSubmit={(event) => { event.preventDefault(); onLogin(password) }}>
         <label>Admin Login ID</label>
         <input type="email" value="bharatproexperthomeservices@gmail.com" readOnly />
         <label>Password</label>
         <input type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} required />
         <button className="primary full" disabled={busy || !supabaseReady}>{busy ? 'Signing in…' : 'Continue securely'}</button>
+        <button type="button" onClick={() => onRequestReset('open')} style={{marginTop:12,background:'transparent',border:0,color:'#b88b3b',cursor:'pointer',fontWeight:600}}>Forgot Password?</button>
       </form>}
       {step === 'enroll' && <div style={{display:'grid',gap:12,justifyItems:'center'}}>
         {qrCode && <img alt="Authenticator setup QR code" src={qrCode} style={{width:190,height:190,background:'#fff',padding:8,borderRadius:10}}/>}
@@ -55,7 +76,7 @@ function Login({ onLogin, busy, error, step, onVerify, onCode, code, qrCode, sec
         <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={code} onChange={e=>onCode({code:e.target.value.replace(/\D/g,'').slice(0,6)})}/>
         <button className="primary full" disabled={busy || code.length!==6} onClick={onVerify}>{busy ? 'Verifying…' : 'Verify and sign in'}</button>
       </div>}
-      <div className="auth-foot"><ShieldCheck size={15}/> Admin access · Password + authenticator verification</div>
+      {!recovery && !reset && <div className="auth-foot"><ShieldCheck size={15}/> Admin access · Password + authenticator verification</div>}
     </section>
   </main>
 }
@@ -84,10 +105,13 @@ export default function App() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
+  const [authMode, setAuthMode] = useState('login')
+  const [resetSent, setResetSent] = useState(false)
+  const recoveryRef = useRef(false)
 
   async function prepareSession(nextSession) {
     if (!nextSession?.user) { setSession(null); setAuthStep('login'); return }
-    if (!isAdminUser(nextSession.user)) {
+    if (!(await isAdminUser(nextSession.user))) {
       await supabase.auth.signOut()
       setSession(null)
       setAuthStep('login')
@@ -132,21 +156,28 @@ export default function App() {
   useEffect(() => {
     let mounted = true
     if (!supabase) { setChecking(false); return }
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (!mounted) return
+      if (event === 'PASSWORD_RECOVERY') {
+        recoveryRef.current = true
+        setAuthMode('recovery')
+        setAuthStep('login')
+        setError('')
+      }
+      if (event === 'SIGNED_OUT') {
+        setSession(null)
+        setAuthStep('login')
+      }
+    })
     supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
       if (!mounted) return
       try {
         if (sessionError) throw sessionError
-        if (data.session) await prepareSession(data.session)
+        if (data.session && !recoveryRef.current) await prepareSession(data.session)
       } catch (err) {
         if (mounted) setError(err.message || 'Could not verify your secure session.')
       } finally {
         if (mounted) setChecking(false)
-      }
-    })
-    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT' && mounted) {
-        setSession(null)
-        setAuthStep('login')
       }
     })
     return () => { mounted = false; listener.subscription.unsubscribe() }
@@ -170,10 +201,10 @@ export default function App() {
         const invalidCredentials = authError.code === 'invalid_credentials' || authError.status === 400
         if (invalidCredentials) {
           const attempts = (Number(guard.attempts) || 0) + 1
-          const lockedUntil = attempts >= 2 ? now + 15 * 60 * 1000 : 0
+          const lockedUntil = attempts >= 5 ? now + 15 * 60 * 1000 : 0
           localStorage.setItem(lockKey, JSON.stringify({ attempts, lockedUntil }))
           if (lockedUntil) {
-            setError('Two failed password attempts. Admin sign-in is locked on this browser for 15 minutes.')
+            setError('Five failed password attempts. Admin sign-in is locked on this browser for 15 minutes.')
             return
           }
         }
@@ -186,6 +217,40 @@ export default function App() {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function requestPasswordReset(action) {
+    if (action === 'open') { setAuthMode('reset'); setResetSent(false); setError(''); return }
+    if (action === 'back') { setAuthMode('login'); setResetSent(false); setError(''); return }
+    if (!supabase) return
+    setBusy(true); setError(''); setResetSent(false)
+    try {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+        'bharatproexperthomeservices@gmail.com',
+        { redirectTo: 'https://admin.bharatproexpert.com/' }
+      )
+      if (resetError) throw resetError
+      setResetSent(true)
+    } catch (err) {
+      setError(err.message || 'Could not send the password reset email.')
+    } finally { setBusy(false) }
+  }
+
+  async function setNewPassword(password, confirmation) {
+    if (!supabase) return
+    if (password.length < 12) { setError('Password must be at least 12 characters.'); return }
+    if (password !== confirmation) { setError('The passwords do not match.'); return }
+    setBusy(true); setError('')
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password })
+      if (updateError) throw updateError
+      await supabase.auth.signOut({ scope: 'local' })
+      recoveryRef.current = false
+      setAuthMode('login'); setAuthStep('login'); setSession(null)
+      window.history.replaceState({}, document.title, window.location.pathname)
+    } catch (err) {
+      setError(err.message || 'Could not update the password. Reopen the latest reset link.')
+    } finally { setBusy(false) }
   }
 
   async function verifyCode() {
@@ -225,10 +290,11 @@ export default function App() {
 
   if (checking) return <div className="loading"><div className="loader"/>Checking secure session…</div>
   const user = session?.user
-  const allowed = Boolean(user && isAdminUser(user))
+  const allowed = Boolean(user && authStep === 'complete')
   if (!user || !allowed || authStep !== 'complete') {
     return <Login
       onLogin={login} busy={busy} error={error} step={authStep === 'complete' ? 'login' : authStep}
+      mode={authMode} onRequestReset={requestPasswordReset} onSetPassword={setNewPassword} resetSent={resetSent}
       onVerify={verifyCode} onCode={(value) => {
         if (value.code !== undefined) setCode(value.code)
       }}
@@ -262,7 +328,7 @@ export default function App() {
           <div className="dashboard-grid"><section className="panel chart-panel"><div className="panel-heading"><div><h3>Booking performance</h3><p>Bookings over time</p></div><button className="select-button">Last 30 days <ChevronDown size={14}/></button></div><div className="empty-chart"><div className="chart-lines"><i/><i/><i/><i/></div><div className="chart-placeholder"><Activity size={25}/><strong>Live analytics will appear here</strong><span>Connect your bookings table to display trends.</span></div></div></section>
             <section className="panel activity-panel"><div className="panel-heading"><div><h3>Quick access</h3><p>Common operations</p></div></div><div className="quick-list">{[{label:'Manage bookings',sub:'Review and update service orders',icon:ClipboardList,target:'Bookings & Orders'},{label:'Manage customers',sub:'Customer directory and details',icon:Users,target:'Customers'},{label:'Manage partners',sub:'Partner onboarding and status',icon:UserRound,target:'Service Partners'},{label:'Manage services',sub:'Catalog, pricing and categories',icon:Package,target:'Services & Categories'}].map(item => <button className="quick-item" key={item.label} onClick={() => {setActive(item.target);setNotice('This section is ready for its database integration. Live records will appear after the Supabase schema and access policies are connected.')}}><span className="quick-icon"><item.icon size={17}/></span><span><strong>{item.label}</strong><small>{item.sub}</small></span><ArrowDownRight size={16}/></button>)}</div></section></div>
           <div className="security-note"><CheckCircle2 size={17}/><span><strong>Secure workspace enabled.</strong> Signed in through Supabase Auth. No customer or payment data is exposed until the database tables and Row Level Security policies are connected.</span></div>
-        </> : <section className="panel section-placeholder"><div className="placeholder-icon"><Package size={25}/></div><h2>{active}</h2><p>This workspace section has been created. Live listing, search, editing and status actions will be connected after the existing Supabase table structure and Row Level Security policies are verified.</p><button className="primary" onClick={() => {setActive('Dashboard');setNotice('')}}>Back to dashboard</button></section>}
+        </> : active === 'Live Data' ? <LiveData notify={setNotice} /> : <section className="panel section-placeholder"><div className="placeholder-icon"><Package size={25}/></div><h2>{active}</h2><p>This workspace section has been created. Live listing, search, editing and status actions will be connected after the existing Supabase table structure and Row Level Security policies are verified.</p><button className="primary" onClick={() => {setActive('Dashboard');setNotice('')}}>Back to dashboard</button></section>}
         <footer>© {new Date().getFullYear()} BharatProExpert <span>·</span> Admin Workspace <span>·</span> Secure access</footer>
       </div>
     </main>
