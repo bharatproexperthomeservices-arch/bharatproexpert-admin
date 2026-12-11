@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, CalendarDays, CheckCircle2, FileText,
   ChevronDown, ClipboardList, CreditCard, Headset, LayoutDashboard, LogOut,
-  Menu, Package, Search, Settings, ShieldCheck, ShoppingBag, Sparkles,
+  Menu, Package, Search, Settings, ShieldCheck, ShoppingBag, Sparkles, Database,
   Users, UserRound, Wallet, Wrench, X
 } from 'lucide-react'
 import { isAdminUser, supabase, supabaseReady } from './lib/supabase'
+import LiveData from './LiveData'
 
 const navGroups = [
   { title: 'OVERVIEW', items: [{ label: 'Dashboard', icon: LayoutDashboard }] },
@@ -14,6 +15,7 @@ const navGroups = [
     { label: 'Customers', icon: Users },
     { label: 'Service Partners', icon: UserRound },
     { label: 'Services & Categories', icon: Package },
+    { label: 'Live Data', icon: Database },
   ]},
   { title: 'GROWTH & FINANCE', items: [
     { label: 'Payments & Commission', icon: Wallet },
@@ -326,7 +328,7 @@ export default function App() {
           <div className="dashboard-grid"><section className="panel chart-panel"><div className="panel-heading"><div><h3>Booking performance</h3><p>Bookings over time</p></div><button className="select-button">Last 30 days <ChevronDown size={14}/></button></div><div className="empty-chart"><div className="chart-lines"><i/><i/><i/><i/></div><div className="chart-placeholder"><Activity size={25}/><strong>Live analytics will appear here</strong><span>Connect your bookings table to display trends.</span></div></div></section>
             <section className="panel activity-panel"><div className="panel-heading"><div><h3>Quick access</h3><p>Common operations</p></div></div><div className="quick-list">{[{label:'Manage bookings',sub:'Review and update service orders',icon:ClipboardList,target:'Bookings & Orders'},{label:'Manage customers',sub:'Customer directory and details',icon:Users,target:'Customers'},{label:'Manage partners',sub:'Partner onboarding and status',icon:UserRound,target:'Service Partners'},{label:'Manage services',sub:'Catalog, pricing and categories',icon:Package,target:'Services & Categories'}].map(item => <button className="quick-item" key={item.label} onClick={() => {setActive(item.target);setNotice('This section is ready for its database integration. Live records will appear after the Supabase schema and access policies are connected.')}}><span className="quick-icon"><item.icon size={17}/></span><span><strong>{item.label}</strong><small>{item.sub}</small></span><ArrowDownRight size={16}/></button>)}</div></section></div>
           <div className="security-note"><CheckCircle2 size={17}/><span><strong>Secure workspace enabled.</strong> Signed in through Supabase Auth. No customer or payment data is exposed until the database tables and Row Level Security policies are connected.</span></div>
-        </> : <section className="panel section-placeholder"><div className="placeholder-icon"><Package size={25}/></div><h2>{active}</h2><p>This workspace section has been created. Live listing, search, editing and status actions will be connected after the existing Supabase table structure and Row Level Security policies are verified.</p><button className="primary" onClick={() => {setActive('Dashboard');setNotice('')}}>Back to dashboard</button></section>}
+        </> : active === 'Live Data' ? <LiveData notify={setNotice} /> : <section className="panel section-placeholder"><div className="placeholder-icon"><Package size={25}/></div><h2>{active}</h2><p>This workspace section has been created. Live listing, search, editing and status actions will be connected after the existing Supabase table structure and Row Level Security policies are verified.</p><button className="primary" onClick={() => {setActive('Dashboard');setNotice('')}}>Back to dashboard</button></section>}
         <footer>© {new Date().getFullYear()} BharatProExpert <span>·</span> Admin Workspace <span>·</span> Secure access</footer>
       </div>
     </main>
